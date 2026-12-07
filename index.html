@@ -1,0 +1,238 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Food Diary">
+<link rel="apple-touch-icon" href="icon-180.png"><link rel="manifest" href="manifest.json">
+<title>My Food Diary</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@600;700&family=Inter:wght@400;600&display=swap">
+<style>
+/* layout: single column kitchen ledger: month summary, add box, day list, month view, profile */
+:root{--bg:#f3f7f4;--card:#fff;--fg:#14251d;--mute:#5a6e63;--line:#d5e2da;--leaf:#0f6b46;--on:#fff;--turmeric:#b97800;--bad:#b3261e;
+--disp:"Space Grotesk",sans-serif;--body:"Inter",system-ui,sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1713;--card:#18231d;--fg:#e6f0ea;--mute:#93a89c;--line:#2b3b32;--leaf:#4cc68e;--on:#06231a;--turmeric:#f0b545;--bad:#ff897d;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f1713;--card:#18231d;--fg:#e6f0ea;--mute:#93a89c;--line:#2b3b32;--leaf:#4cc68e;--on:#06231a;--turmeric:#f0b545;--bad:#ff897d;color-scheme:dark}
+*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0}html{padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
+body{background:var(--bg);color:var(--fg);font:15px/1.6 var(--body);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 48px}
+main{max-width:640px;margin:auto;display:flex;flex-direction:column;gap:20px}
+h1,h2{font-family:var(--disp);margin:0;line-height:1.3}h1{font-size:28px;font-weight:700}h2{font-size:20px;margin-bottom:8px}
+section,.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;min-width:0}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.between{justify-content:space-between}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.stat b{display:block;font:700 26px/1.3 var(--disp);font-variant-numeric:tabular-nums;color:var(--leaf)}.stat span,.mute{color:var(--mute);font-size:13px}
+input,select,textarea,button{font:inherit;font-size:16px;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-width:0;max-width:100%}
+textarea{width:100%;min-height:90px;resize:vertical}
+button{cursor:pointer;font-weight:600}button.go{background:var(--leaf);color:var(--on);border-color:var(--leaf)}button:disabled{opacity:.5}
+:focus-visible{outline:2px solid var(--turmeric);outline-offset:2px}
+.item{border-top:1px solid var(--line);padding:10px 0}.item .tip{color:var(--turmeric);font-size:13px}
+.num{width:90px}label{display:flex;flex-direction:column;font-size:13px;color:var(--mute);gap:2px}
+summary{cursor:pointer}.box>summary{font:600 18px var(--disp)}
+meter{width:100%;height:14px}
+.bars{display:flex;align-items:flex-end;gap:2px;height:80px;border-bottom:1px solid var(--line)}.bars i{flex:1;background:var(--leaf);border-radius:2px 2px 0 0}
+.bars.s i{background:var(--turmeric)}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{border-bottom:1px solid var(--line);padding:8px 3px;font-size:14px;text-align:right;vertical-align:top}th:first-child,td:first-child{text-align:left;overflow-wrap:anywhere}th{font-size:13px;color:var(--mute)}td input{width:52px;padding:4px;text-align:right}td button{padding:2px 8px}
+#report{white-space:pre-wrap;margin-top:12px}.warn{color:var(--bad);font-size:14px}
+</style></head><body>
+<main>
+<header><h1 id="hello">My Food Diary</h1></header>
+<div id="notice" class="warn" role="status" hidden></div>
+
+<section><div class="stats">
+<div class="stat"><span>Food spend this month</span><b id="sSpend">—</b><span id="sBudget"></span></div>
+<div class="stat"><span>Protein for the day</span><b id="sProt">—</b><span id="sTarget"></span></div>
+</div><meter id="meter" min="0" max="100" value="0" hidden></meter></section>
+
+<section><h2>Add what you ate</h2>
+<textarea id="say" aria-label="Write everything you ate" placeholder="Write it all in one go. Example: Breakfast 3 idli and sambar, 5 dirhams. Lunch rice and fish curry, 15 dirhams."></textarea>
+<div class="row"><button class="go" id="analyze">Add</button></div>
+<details><summary class="mute">Add for another day</summary><input type="date" id="date" aria-label="Date"></details>
+<p class="mute" id="micHint">To speak, tap the 🎤 on your iPhone keyboard.</p>
+<p id="live" class="mute"></p><p id="status" role="status"></p>
+</section>
+
+<section id="warnBox" hidden><h2 class="warn">⚠ Warning</h2><div id="warns"></div></section>
+
+<section><h2 id="dayTitle">This day</h2><div id="day"></div></section>
+
+<section><h2>Foods to avoid or cut down</h2><div id="avoid"></div>
+<p class="mute">Generally limit: deep-fried food, sugary drinks, bakery sweets and processed meat.</p></section>
+
+<details class="box"><summary>Monthly totals and report</summary>
+<label>Month<input type="month" id="month"></label>
+<div id="mstats" class="mute"></div>
+<p class="mute">Protein per day (g)</p><div class="bars" id="bp"></div>
+<p class="mute">Spend per day</p><div class="bars s" id="bs"></div>
+<div class="row" style="margin-top:12px"><button class="go" id="mk">Create monthly report</button><button id="csv">Download CSV</button></div>
+<div id="report"></div></details>
+
+<details class="box" id="me"><summary>My account</summary>
+<div class="row">
+<label>Name<input id="name"></label>
+<label>Age<input class="num" type="number" id="age"></label>
+<label>Weight (kg)<input class="num" type="number" id="weight"></label>
+<label>Height (cm)<input class="num" type="number" id="height"></label>
+<label>Goal<select id="goal"><option value="keep">Stay healthy</option><option value="muscle">Build muscle</option><option value="lose">Lose weight</option></select></label>
+<label>Currency<select id="cur"><option>AED</option><option>INR</option><option>SAR</option><option>QAR</option><option>OMR</option><option>KWD</option><option>USD</option></select></label>
+<label>Monthly budget<input class="num" type="number" id="budget"></label>
+</div>
+<label>Health problems or allergies<input id="health"></label>
+<div class="row" style="margin-top:8px"><button id="saveP">Save</button><span id="pmsg" class="mute"></span></div></details>
+<details class="box" id="setup"><summary>AI key and backup</summary>
+<label>Gemini API key<input id="key" type="password" autocomplete="off"></label>
+<div class="row" style="margin-top:8px"><button id="saveKey">Save key</button><span id="kmsg" class="mute"></span></div>
+<p class="mute">The key stays on this phone. What you write for AI is sent to Google.</p>
+<div class="row"><button id="backup">Back up my data</button><label>Restore from backup<input type="file" id="restore" accept=".json,application/json"></label></div></details>
+<p class="mute">Nutrition figures are AI estimates. For any illness or special diet, ask a doctor or dietitian.</p>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const el=(t,txt,c)=>{const e=document.createElement(t);if(txt!=null)e.textContent=txt;if(c)e.className=c;return e};
+const pad=n=>String(n).padStart(2,'0');
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+const num=v=>{const n=Number(v);return Number.isFinite(n)&&n>0?Math.round(n*100)/100:0};
+let docs={},sample=null,loaded=true,chain=Promise.resolve();
+const STORE='food-docs',KEY='food-key';
+const profile=()=>docs.profile||{};
+const cur=()=>profile().cur||'AED';
+const items=date=>(docs['d-'+date]||{}).items||[];
+const monthDays=m=>Object.keys(docs).filter(k=>k.startsWith('d-'+m)).sort().map(k=>({date:k.slice(2),items:docs[k].items||[]})).filter(d=>d.items.length);
+const sum=(a,k)=>a.reduce((s,x)=>s+num(x[k]),0);
+const money=n=>cur()+' '+(Math.round(n*100)/100).toLocaleString();
+function target(){const p=profile();if(!num(p.weight)||num(p.age)<18)return 0;return Math.round(num(p.weight)*({keep:.83,muscle:1.6,lose:1.2}[p.goal]||.83))}
+function note(t){$('notice').textContent=t;$('notice').hidden=!t}
+
+// writes are queued; fn receives the latest stored doc
+function save(id,fn){const job=chain.then(async()=>{const next=fn(docs[id]||{});const all={...docs,[id]:next};localStorage.setItem(STORE,JSON.stringify(all));docs=all;render()});chain=job.catch(()=>{});return job}
+
+function render(){
+ const m=$('month').value,date=$('date').value,days=monthDays(m),all=days.flatMap(d=>d.items),p=profile();
+ const spend=sum(all,'cost'),dp=sum(items(date),'protein'),t=target();
+ $('hello').textContent=p.name?'Hi, '+p.name:'My Food Diary';
+ $('sSpend').textContent=money(spend);
+ $('sBudget').textContent=num(p.budget)?(spend>p.budget?money(spend-p.budget)+' over budget':money(p.budget-spend)+' left'):'';
+ $('sProt').textContent=Math.round(dp)+' g';
+ $('sTarget').textContent=t?'Target about '+t+' g':num(p.age)&&num(p.age)<18?'':'Add your weight in "My account" to see a target';
+ $('meter').hidden=!t;if(t){$('meter').max=t;$('meter').value=Math.min(dp,t)}
+ $('dayTitle').textContent='Eaten on '+date;
+ const box=$('day');box.replaceChildren();
+ const list=items(date);
+ if(!list.length)box.append(el('p',loaded?'Nothing added yet. Write above and tap "Add".':'Loading…','mute'));
+ else{const tb=el('table'),row=(cells,tag='td')=>{const tr=el('tr');cells.forEach(c=>{const td=el(tag);td.append(c);tr.append(td)});tb.append(tr)};
+  row(['Food','Cost ('+cur()+')','Protein','Chol.',''],'th');
+  list.forEach(it=>{const c=el('input');c.type='number';c.step='any';c.value=num(it.cost);c.setAttribute('aria-label','Price of '+it.name);c.onchange=()=>change(date,a=>a.map(x=>x.id===it.id?{...x,cost:num(c.value)}:x)).catch(fail);
+   const b=el('button','✕');b.setAttribute('aria-label','Remove '+it.name);b.onclick=()=>change(date,a=>a.filter(x=>x.id!==it.id)).catch(fail);
+   const q=it.src==='none';
+   row([it.name+(it.qty?' · '+it.qty:''),c,q?'?':num(it.protein)+' g',q||it.chol==null?'?':num(it.chol)+' mg',b])});
+  row(['Total',String(Math.round(sum(list,'cost')*100)/100),Math.round(dp)+' g',Math.round(sum(list,'chol'))+' mg',''],'th');box.append(tb,el('p',`Day total: ${Math.round(sum(list,'kcal'))} kcal · fat ${Math.round(sum(list,'fat'))} g`,'mute'))}
+ renderWarnings();
+ const n=days.length;
+ $('mstats').textContent=n?`${n} days logged · average spend per day ${money(spend/n)} · average protein ${Math.round(sum(all,'protein')/n)}g · average ${Math.round(sum(all,'kcal')/n)} kcal`:'No entries this month.';
+ const [y,mo]=m.split('-').map(Number),len=new Date(y,mo,0).getDate();
+ for(const [id,key] of [['bp','protein'],['bs','cost']]){
+  const v=Array.from({length:len},(_,i)=>sum(items(m+'-'+pad(i+1)),key)),max=Math.max(...v,1);
+  $(id).replaceChildren(...v.map((x,i)=>{const b=el('i');b.style.height=(x/max*100)+'%';b.title=(i+1)+': '+Math.round(x*100)/100;return b}))}
+ $('report').textContent=(docs['report-'+m]||{}).text||'';
+ $('mk').disabled=!sample||!n;
+}
+function renderWarnings(){
+ const now=Date.parse(today()),w=[],bad=new Map();
+ for(const k of Object.keys(docs).filter(k=>k.startsWith('d-')).sort()){
+  const age=Math.round((now-Date.parse(k.slice(2)))/864e5);if(age<0||age>30)continue;
+  for(const it of docs[k].items||[]){if(!it.limit)continue;bad.set(it.name,it.why||'');
+   const left=Math.min(num(it.waitDays),7)-age;if(left>0)w.push({left,name:it.name,date:k.slice(2)})}}
+ w.sort((a,b)=>b.left-a.left);$('warnBox').hidden=!w.length;
+ $('warns').replaceChildren(...w.slice(0,3).map(x=>el('p',`You ate ${x.name} on ${x.date}. Best to avoid fatty, oily and sugary food for ${x.left} more day(s).`)),el('p','This is general guidance, not a medical rule.','mute'));
+ $('avoid').replaceChildren(...[...bad].map(([n,why])=>el('p',n+(why?': '+why:''))));
+}
+function fillProfile(){const p=profile();for(const k of ['name','age','weight','height','goal','cur','budget','health'])if(p[k]!=null&&p[k]!=='')$(k).value=p[k]}
+
+function clean(list){return list.filter(x=>x&&String(x.name||'').trim()).map(x=>({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),name:String(x.name),qty:String(x.qty||''),meal:String(x.meal||''),limit:x.limit===true,why:String(x.why||''),waitDays:Math.min(num(x.waitDays),7),cost:num(x.cost),kcal:num(x.kcal),protein:num(x.protein),chol:num(x.chol),carbs:num(x.carbs),fat:num(x.fat),fiber:num(x.fiber),src:x.src||'ai'}))}
+const change=(date,fn)=>save('d-'+date,d=>({k:'d-'+date,items:fn(d.items||[])}));
+function fail(e){const c=e&&e.code;$('status').textContent=c==='not_granted'?'AI permission was not given.':c==='rate_limited'?'Usage limit reached. Try again later.':'That did not work. Please try again.'}
+const who=()=>{const p=profile();return `Age ${p.age||'unknown'}, weight ${p.weight||'unknown'} kg, height ${p.height||'unknown'} cm, goal ${p.goal||'keep'}, health notes: ${p.health||'none'}, currency ${cur()}.`};
+// typical serving: keywords, protein g, cholesterol mg, fat g, kcal, limit
+const FOODS=[['biryani|biriyani|ബിരിയാണി',25,80,25,650,1],['shawarma|ഷവർമ',25,70,20,450,1],['burger|ബർഗർ',20,60,25,500,1],['porotta|paratha|parotta|പൊറോട്ട',5,0,10,260,1],
+['chicken fry|fried chicken|ചിക്കൻ ഫ്രൈ',25,90,18,320,1],['fish fry|fried fish|മീൻ പൊരിച്ച|മീൻ ഫ്രൈ',20,60,14,240,1],['beef|ബീഫ്',26,80,18,300,1],['chicken|ചിക്കൻ|കോഴി',25,80,15,280,0],['fish|meen|മീൻ',20,55,10,200,0],
+['omelet|omelette|ഓംലെറ്റ്',6,190,8,100,0],['egg|eggs|മുട്ട',6,186,5,72,0],['idli|idly|ഇഡ്ഡലി|ഇഡലി',2,0,0.2,60,0],['dosa|ദോശ',3,0,3,130,0],['chapati|chapathi|roti|ചപ്പാത്തി',3,0,3,100,0],['appam|അപ്പം',2,0,1,120,0],['puttu|പുട്ട്',5,0,5,300,0],
+['rice|choru|meals|ചോറ്|ചോറും|ഊണ്',5,0,1,300,0],['sambar|സാമ്പാർ',5,0,3,120,0],['dal|parippu|പരിപ്പ്',9,0,4,180,0],['bread|ബ്രെഡ്',3,0,1,80,0],['curd|yogurt|തൈര്',5,15,5,100,0],['milk|പാൽ',8,24,8,150,0],['tea|chai|ചായ',2,8,2,80,0],['coffee|കാപ്പി',2,8,2,80,0],
+['banana|പഴം',1,0,0.3,105,0],['apple|ആപ്പിൾ',0.5,0,0.3,95,0],['juice|ജ്യൂസ്',1,0,0,120,1],['pepsi|cola|soft drink',0,0,0,140,1]].map(f=>[new RegExp('(?:^|[^a-z])(?:'+f[0]+')(?![a-z])','i'),...f.slice(1)]);
+function quick(text){
+ const out=[],money=/(?:(?:aed|dhs?|rs\.?|₹)\s*(\d+(?:\.\d+)?))|(?:(\d+(?:\.\d+)?)\s*(?:aed|dirhams?|dhs?|rs|rupees|ദിർഹം|രൂപ))/i;
+ for(let part of text.split(/[,;\n]+|\.(?!\d)|\s+(?:and|പിന്നെ)\s+/i)){
+  const m=part.match(money),cost=m?num(m[1]||m[2]):0;if(m)part=part.replace(money,'');
+  part=part.trim();
+  const f=FOODS.find(f=>f[0].test(part));
+  if(!f&&cost&&out.length&&!part.replace(/\b(for|is|total|cost)\b|ആയി|[-=:]/gi,'').trim()){out[out.length-1].cost+=cost;continue}
+  if(!part)continue;
+  const q=part.match(/(?:^|\s)(\d{1,2})(?=\s)/),n=f&&q?Number(q[1]):1;
+  out.push(f?{name:part,cost,protein:f[1]*n,chol:f[2]*n,fat:f[3]*n,kcal:f[4]*n,limit:!!f[5],why:f[5]?'High in oil, fat or sugar':'',waitDays:f[5]?2:0,src:'table'}:{name:part,cost,src:'none'});
+ }
+ return out}
+const care='If the age is under 18, or the notes or food log suggest an eating disorder, give no calorie or weight targets and gently suggest a doctor.';
+
+$('analyze').onclick=async()=>{
+ const text=$('say').value.trim(),date=$('date').value,say=t=>$('status').textContent=t;
+ if(!text){say('First write or say what you ate.');return}
+ const first=clean(quick(text));if(!first.length){say('Write the name of a food.');return}
+ $('analyze').disabled=true;say('Saving…');$('month').value=date.slice(0,7);
+ try{await change(date,a=>[...a,...first])}catch(e){say('Could not save ('+(e.code||'error')+'). Your text is still in the box.');$('analyze').disabled=false;return}
+ $('say').value='';$('analyze').disabled=false;
+ const rough=first.some(x=>x.src==='none')?' Items showing "?" are not in the basic food list.':'';
+ if(!sample){say('Added with basic estimates. Add your Gemini key under "AI key and backup" for AI figures.'+rough);return}
+ say('Added. AI is now calculating more accurately…');
+ try{const r=await sample.json(`You are a nutrition assistant. The user describes food eaten and money spent, in Malayalam, English or a mix. ${who()} ${care}
+Reply with only a JSON array, one object per food: {"name": English, "qty": English portion, "cost": number (0 if not said), "kcal": number, "protein": grams, "chol": cholesterol in mg, "carbs": grams, "fat": grams, "fiber": grams, "limit": true if it is high in oil, saturated fat, sugar or salt and should be eaten only occasionally, "why": short English reason when limit is true else "", "waitDays": when limit is true, a sensible break of 1 to 7 days before eating such food again, else 0}.
+Estimate nutrition for the stated or a typical portion. If one price covers several foods, put it on the first and 0 on the rest. An expense with no food (delivery fee) is an item with zero nutrition.
+User said: ${text}`);
+  const better=clean(Array.isArray(r)?r:[]);if(!better.length){say('Added with basic estimates.'+rough);return}
+  const ids=new Set(first.map(x=>x.id));
+  // only replace if none of the quick entries were removed or repriced meanwhile
+  await change(date,a=>{const mine=a.filter(x=>ids.has(x.id));return mine.length===first.length&&mine.every(x=>x.cost===first.find(f=>f.id===x.id).cost)?[...a.filter(x=>!ids.has(x.id)),...better]:a});
+  say('Added and calculated.')
+ }catch(e){say('Added with basic estimates. AI did not run ('+(e.code||'error')+').'+rough)}};
+
+$('mk').onclick=async()=>{
+ const m=$('month').value,days=monthDays(m);$('mk').disabled=true;const out=$('report');out.textContent='Creating the report…';
+ const log=days.map(d=>d.date+': '+d.items.map(i=>`${i.name} ${i.qty} [${i.cost} ${cur()}, ${i.kcal}kcal, P${i.protein} C${i.carbs} F${i.fat} fib${i.fiber}]`).join('; ')).join('\n').slice(-60000);
+ const all=days.flatMap(d=>d.items);
+ try{const {text}=await sample(`Write a monthly food report in simple English, plain text without markdown symbols, with short headed sections: total spend and where money went; protein and nutrition against what suits this person; which foods to eat more or less, how much, and how to eat them; ways to save money; 3 steps for next month. Say that days not logged are unknown and figures are estimates. ${care}
+${who()} Month ${m}${m===today().slice(0,7)?' (still in progress)':''}. Days logged: ${days.length}. Total spend: ${sum(all,'cost').toFixed(2)} ${cur()}. Total protein: ${Math.round(sum(all,'protein'))} g.
+${log}`,{cache:false,onText:({text})=>out.textContent=text});
+  await save('report-'+m,()=>({k:'report-'+m,text}))
+ }catch(e){out.textContent=e.text||'';fail(e);out.textContent+='\nThe report did not finish. Please try again.'}finally{$('mk').disabled=false}};
+
+$('saveP').onclick=async()=>{const p={k:'profile'};for(const k of ['name','age','weight','height','goal','cur','budget','health'])p[k]=$(k).value;
+ try{await save('profile',()=>p);$('pmsg').textContent='Saved'}catch(e){$('pmsg').textContent='Not saved'}};
+
+$('date').value=today();$('month').value=today().slice(0,7);
+$('date').onchange=()=>{if(!$('date').value)$('date').value=today();$('month').value=$('date').value.slice(0,7);render()};
+$('month').onchange=()=>{if(!$('month').value)$('month').value=today().slice(0,7);render()};
+render();
+
+async function ask(prompt,json){
+ const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':localStorage.getItem(KEY)},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],...(json?{generationConfig:{responseMimeType:'application/json'}}:{})})});
+ if(!r.ok)throw{code:r.status===429?'rate_limited':'error '+r.status};
+ const d=await r.json(),text=(d.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('');
+ if(!text)throw{code:'empty'};return text}
+function connect(){
+ if(!localStorage.getItem(KEY)){sample=null}else{
+  sample=async(p,o)=>{const text=await ask(p);o?.onText?.({text});return{text}};
+  sample.json=async p=>JSON.parse(await ask(p,true))}
+ $('kmsg').textContent=sample?'Key saved':'No key yet: basic estimates only';render()}
+$('saveKey').onclick=()=>{const k=$('key').value.trim();if(k)localStorage.setItem(KEY,k);else localStorage.removeItem(KEY);$('key').value='';connect()};
+async function give(name,data,type){
+ const f=new File([data],name,{type});
+ if(navigator.canShare?.({files:[f]})){try{await navigator.share({files:[f]})}catch(e){}return}
+ const a=el('a');a.href=URL.createObjectURL(f);a.download=name;a.click()}
+$('backup').onclick=()=>give('food-backup-'+today()+'.json',JSON.stringify(docs),'application/json');
+$('restore').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());
+  if(!d||typeof d!=='object'||!Object.keys(d).every(k=>k==='profile'||/^(d|report)-/.test(k)))throw 0;
+  const all={...docs,...d};localStorage.setItem(STORE,JSON.stringify(all));docs=all;fillProfile();render();$('kmsg').textContent='Backup restored'
+ }catch(x){$('kmsg').textContent='That file is not a Food Diary backup.'}e.target.value=''};
+try{docs=JSON.parse(localStorage.getItem(STORE))||{}}catch(e){note('Could not read saved data.')}
+fillProfile();connect();
+if(!docs.profile)$('me').open=true;
+navigator.storage?.persist?.();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+$('csv').onclick=()=>{const m=$('month').value,q=v=>{let s=String(v??'');if(/^[=+\-@]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
+ const rows=[['date','food','qty','cost '+cur(),'kcal','protein','carbs','fat','fiber'],...monthDays(m).flatMap(d=>d.items.map(i=>[d.date,i.name,i.qty,i.cost,i.kcal,i.protein,i.carbs,i.fat,i.fiber]))];
+ give('food-'+m+'.csv','﻿'+rows.map(r=>r.map(q).join(',')).join('\n'),'text/csv')};
+</script></body></html>
